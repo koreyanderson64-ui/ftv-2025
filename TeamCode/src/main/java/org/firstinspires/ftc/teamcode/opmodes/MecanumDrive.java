@@ -1,100 +1,112 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
-import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
-/**
- * This is an example minimal implementation of the mecanum drivetrain
- * for demonstration purposes.  Not tested and not guaranteed to be bug free.
- *
- * @author Brandon Gong
- */
-@TeleOp(name="Mecanum Drive Example", group="Iterative Opmode")
-public class MecanumDrive extends OpMode {
+@TeleOp(name = "Field Centric Drive (Correct Orientation)")
+public class MecanumDrive extends LinearOpMode {
 
-    /*
-     * The mecanum drivetrain involves four separate motors that spin in
-     * different directions and different speeds to produce the desired
-     * movement at the desired speed.
-     */
-
-    // declare and initialize four DcMotors.
-    private DcMotor front_left  = null;
-    private DcMotor front_right = null;
-    private DcMotor back_left   = null;
-    private DcMotor back_right  = null;
+    private DcMotor frontLeft, frontRight, backLeft, backRight;
+    private IMU imu;
 
     @Override
-    public void init() {
+    public void runOpMode() {
 
-        // Name strings must match up with the config on the Robot Controller
-        // app.
-        front_left   = hardwareMap.get(DcMotor.class, "dfl");
-        front_right  = hardwareMap.get(DcMotor.class, "dfr");
-        back_left    = hardwareMap.get(DcMotor.class, "dbl");
-        back_right   = hardwareMap.get(DcMotor.class, "dbr");
-    }
+        // ---- Motor Mapping ----
+        frontLeft  = hardwareMap.get(DcMotor.class, "frontLeft");
+        frontRight = hardwareMap.get(DcMotor.class, "frontRight");
+        backLeft   = hardwareMap.get(DcMotor.class, "backLeft");
+        backRight  = hardwareMap.get(DcMotor.class, "backRight");
 
-    @Override
-    public void loop() {
+        // Typical mecanum motor directions
+        frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
+        backLeft.setDirection(DcMotorSimple.Direction.REVERSE);
 
-        // Mecanum drive is controlled with three axes: drive (front-and-back),
-        // strafe (left-and-right), and twist (rotating the whole chassis).
-        double drive  = gamepad1.left_stick_y;
-        double strafe = gamepad1.left_stick_x;
-        double twist  = gamepad1.right_stick_x;
+        // ---- INIT IMU with correct HUB orientation ----
+        // Control Hub:
+        // - Logo faces RIGHT
+        // - USB port faces DOWN
+        imu = hardwareMap.get(IMU.class, "imu");
 
-        /*
-         * If we had a gyro and wanted to do field-oriented control, here
-         * is where we would implement it.
-         *
-         * The idea is fairly simple; we have a robot-oriented Cartesian (x,y)
-         * coordinate (strafe, drive), and we just rotate it by the gyro
-         * reading minus the offset that we read in the init() method.
-         * Some rough pseudocode demonstrating:
-         *
-         * if Field Oriented Control:
-         *     get gyro heading
-         *     subtract initial offset from heading
-         *     convert heading to radians (if necessary)
-         *     new strafe = strafe * cos(heading) - drive * sin(heading)
-         *     new drive  = strafe * sin(heading) + drive * cos(heading)
-         *
-         * If you want more understanding on where these rotation formulas come
-         * from, refer to
-         * https://en.wikipedia.org/wiki/Rotation_(mathematics)#Two_dimensions
-         */
+        IMU.Parameters parameters = new IMU.Parameters(
+                new RevHubOrientationOnRobot(
+                        RevHubOrientationOnRobot.LogoFacingDirection.RIGHT,
+                        RevHubOrientationOnRobot.UsbFacingDirection.DOWN
+                )
+        );
 
-        // You may need to multiply some of these by -1 to invert direction of
-        // the motor.  This is not an issue with the calculations themselves.
-        double[] speeds = {
-                (drive + strafe + twist),
-                (drive - strafe - twist),
-                (drive - strafe + twist),
-                (drive + strafe - twist)
-        };
+        imu.initialize(parameters);
 
-        // Because we are adding vectors and motors only take values between
-        // [-1,1] we may need to normalize them.
+        telemetry.addLine("IMU Initialized\nReady!");
+        telemetry.update();
 
-        // Loop through all values in the speeds[] array and find the greatest
-        // *magnitude*.  Not the greatest velocity.
-        double max = Math.abs(speeds[0]);
-        for(int i = 0; i < speeds.length; i++) {
-            if ( max < Math.abs(speeds[i]) ) max = Math.abs(speeds[i]);
+        // Zero-heading reference
+        double headingOffset = 0;
+
+        waitForStart();
+
+        while (opModeIsActive()) {
+
+            // Get IMU heading
+            YawPitchRollAngles orientation = imu.getRobotYawPitchRollAngles();
+            double heading = orientation.getYaw(AngleUnit.RADIANS) - headingOffset;
+
+            // Reset heading with Y button
+            if (gamepad1.y) {
+                headingOffset = orientation.getYaw(AngleUnit.RADIANS);
+            }
+
+            // -------------------
+            // Read gamepad input
+            // -------------------
+            double y = -gamepad1.left_stick_y;   // forward/back
+            double x = gamepad1.left_stick_x;    // strafe
+            double rx = gamepad1.right_stick_x;  // rotation
+
+            // -------------------
+            // Speed modes
+            // -------------------
+            double speedMultiplier = 1.0;
+
+            if (gamepad1.right_bumper) speedMultiplier = 0.4;  // Slow mode
+            if (gamepad1.left_bumper)  speedMultiplier = 1.0;  // Fast mode
+
+            x  *= speedMultiplier;
+            y  *= speedMultiplier;
+            rx *= speedMultiplier;
+
+            // -------------------
+            // Field-centric math
+            // -------------------
+            double rotatedX = x * Math.cos(heading) - y * Math.sin(heading);
+            double rotatedY = x * Math.sin(heading) + y * Math.cos(heading);
+
+            // -------------------
+            // Motor powers
+            // -------------------
+            double denominator = Math.max(Math.abs(rotatedY) + Math.abs(rotatedX) + Math.abs(rx), 1);
+            double fl = (rotatedY + rotatedX + rx) / denominator;
+            double bl = (rotatedY - rotatedX + rx) / denominator;
+            double fr = (rotatedY - rotatedX - rx) / denominator;
+            double br = (rotatedY + rotatedX - rx) / denominator;
+
+            frontLeft.setPower(fl);
+            backLeft.setPower(bl);
+            frontRight.setPower(fr);
+            backRight.setPower(br);
+
+            // -------------------
+            // TELEMETRY
+            // -------------------
+            telemetry.addData("Heading (deg)", Math.toDegrees(heading));
+            telemetry.addData("Mode", speedMultiplier == 1.0 ? "Fast" : "Slow");
+            telemetry.update();
         }
-
-        // If and only if the maximum is outside of the range we want it to be,
-        // normalize all the other speeds based on the given speed value.
-        if (max > 1) {
-            for (int i = 0; i < speeds.length; i++) speeds[i] /= max;
-        }
-
-        // apply the calculated values to the motors.
-        front_left.setPower(speeds[0]);
-        front_right.setPower(speeds[1]);
-        back_left.setPower(speeds[2]);
-        back_right.setPower(speeds[3]);
     }
 }
