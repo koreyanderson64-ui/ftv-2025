@@ -19,10 +19,10 @@ public class MecanumDrive extends LinearOpMode {
     public void runOpMode() {
 
         // ---- Motor Mapping ----
-        frontLeft  = hardwareMap.get(DcMotor.class, "frontLeft");
-        frontRight = hardwareMap.get(DcMotor.class, "frontRight");
-        backLeft   = hardwareMap.get(DcMotor.class, "backLeft");
-        backRight  = hardwareMap.get(DcMotor.class, "backRight");
+        frontLeft  = hardwareMap.get(DcMotor.class, "dfl");
+        frontRight = hardwareMap.get(DcMotor.class, "dfr");
+        backLeft   = hardwareMap.get(DcMotor.class, "dbl");
+        backRight  = hardwareMap.get(DcMotor.class, "dbr");
 
         // Typical mecanum motor directions
         frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
