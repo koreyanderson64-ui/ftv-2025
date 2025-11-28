@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
-@TeleOp(name = "Field Centric Drive (Correct Orientation)")
+@TeleOp(name = "Field Centric Drive (Improved)")
 public class MecanumDrive extends LinearOpMode {
 
     private DcMotor frontLeft, frontRight, backLeft, backRight;
@@ -28,39 +28,47 @@ public class MecanumDrive extends LinearOpMode {
         frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
         backLeft.setDirection(DcMotorSimple.Direction.REVERSE);
 
-        // ---- INIT IMU with correct HUB orientation ----
-        // Control Hub:
-        // - Logo faces RIGHT
-        // - USB port faces DOWN
+        // Motors brake when no power
+        frontLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        frontRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        backLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        backRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+
+        // ---- Correct IMU orientation ----
+        // Your comment said LOGO FACES RIGHT, so:
         imu = hardwareMap.get(IMU.class, "imu");
 
         IMU.Parameters parameters = new IMU.Parameters(
                 new RevHubOrientationOnRobot(
-                        RevHubOrientationOnRobot.LogoFacingDirection.RIGHT,
+                        RevHubOrientationOnRobot.LogoFacingDirection.LEFT,
                         RevHubOrientationOnRobot.UsbFacingDirection.DOWN
                 )
         );
 
         imu.initialize(parameters);
+        sleep(500);  // Helps stabilize IMU data
 
         telemetry.addLine("IMU Initialized\nReady!");
         telemetry.update();
 
-        // Zero-heading reference
+        // Heading reference
         double headingOffset = 0;
+        boolean lastYPress = false;
 
         waitForStart();
 
         while (opModeIsActive()) {
 
-            // Get IMU heading
             YawPitchRollAngles orientation = imu.getRobotYawPitchRollAngles();
-            double heading = orientation.getYaw(AngleUnit.RADIANS) - headingOffset;
+            double rawHeading = orientation.getYaw(AngleUnit.RADIANS);
 
-            // Reset heading with Y button
-            if (gamepad1.y) {
-                headingOffset = orientation.getYaw(AngleUnit.RADIANS);
+            // Debounced heading reset
+            if (gamepad1.y && !lastYPress) {
+                headingOffset = rawHeading;
             }
+            lastYPress = gamepad1.y;
+
+            double heading = rawHeading - headingOffset;
 
             // -------------------
             // Read gamepad input
@@ -73,9 +81,8 @@ public class MecanumDrive extends LinearOpMode {
             // Speed modes
             // -------------------
             double speedMultiplier = 1.0;
-
-            if (gamepad1.right_bumper) speedMultiplier = 0.4;  // Slow mode
-            if (gamepad1.left_bumper)  speedMultiplier = 1.0;  // Fast mode
+            if (gamepad1.right_bumper) speedMultiplier = 0.4;
+            if (gamepad1.left_bumper)  speedMultiplier = 1.0;
 
             x  *= speedMultiplier;
             y  *= speedMultiplier;
@@ -87,6 +94,7 @@ public class MecanumDrive extends LinearOpMode {
             double rotatedX = x * Math.cos(heading) - y * Math.sin(heading);
             double rotatedY = x * Math.sin(heading) + y * Math.cos(heading);
 
+
             // -------------------
             // Motor powers
             // -------------------
@@ -96,6 +104,7 @@ public class MecanumDrive extends LinearOpMode {
             double fr = (rotatedY - rotatedX - rx) / denominator;
             double br = (rotatedY + rotatedX - rx) / denominator;
 
+            // Apply power
             frontLeft.setPower(fl);
             backLeft.setPower(bl);
             frontRight.setPower(fr);
@@ -110,3 +119,4 @@ public class MecanumDrive extends LinearOpMode {
         }
     }
 }
+
