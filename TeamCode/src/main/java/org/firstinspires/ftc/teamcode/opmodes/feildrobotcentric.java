@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -14,6 +15,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 public class feildrobotcentric extends LinearOpMode {
 
     private DcMotor frontLeft, frontRight, backLeft, backRight;
+    private CRServo ll, lr;
     private IMU imu;
 
     // Field-centric toggle tracking
@@ -27,6 +29,10 @@ public class feildrobotcentric extends LinearOpMode {
         frontRight = hardwareMap.get(DcMotor.class, "dfr");
         backLeft   = hardwareMap.get(DcMotor.class, "dbl");
         backRight  = hardwareMap.get(DcMotor.class, "dbr");
+
+        // Servo mapping
+        ll = hardwareMap.get(CRServo.class, "ll");
+        lr = hardwareMap.get(CRServo.class, "lr");
 
         // Typical mecanum motor directions
         frontRight.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -90,6 +96,18 @@ public class feildrobotcentric extends LinearOpMode {
             if (gamepad1.right_bumper) speedMultiplier = 0.4;
             if (gamepad1.left_bumper) speedMultiplier = 1.0;
 
+            //servo move
+            if (gamepad1.a) {
+                ll.setPower(0.5);
+                lr.setPower(-0.5);
+
+            }
+            else {
+                ll.setPower(0);
+                lr.setPower(0);
+            }
+
+
             x  *= speedMultiplier;
             y  *= speedMultiplier;
             rx *= speedMultiplier;
@@ -103,10 +121,6 @@ public class feildrobotcentric extends LinearOpMode {
                 rotatedY = x * Math.sin(heading) + y * Math.cos(heading);
             }
 
-            // --- Drift correction (auto straighten when not manually rotating) ---
-            if (Math.abs(rx) < 0.05 && isFieldCentric) {
-                rx = -heading * 0.1;
-            }
 
             // --- Motor power calculation ---
             double denominator = Math.max(Math.abs(rotatedY) + Math.abs(rotatedX) + Math.abs(rx), 1);
@@ -127,8 +141,8 @@ public class feildrobotcentric extends LinearOpMode {
             telemetry.addData("Drive Mode", isFieldCentric ? "🌎 Field-Centric" : "🤖 Robot-Centric");
             telemetry.addData("Speed", speedMultiplier == 1.0 ? "⚡ Fast" : "🐢 Slow");
             telemetry.addData("Correction Active", Math.abs(rx) < 0.02 ? "Yes" : "Manual");
-            telemetry.addLine("🟡 Press 'Y' to re-zero heading");
-            telemetry.addLine("🟢 Press 'A' to toggle drive mode");
+            telemetry.addLine("Press 'Y' to re-zero heading");
+            telemetry.addLine("Press 'A' to toggle drive mode");
             telemetry.update();
         }
     }
